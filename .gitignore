@@ -1,0 +1,15 @@
+# Build output
+bin/
+obj/
+TestResults/
+coverage/
+
+# Local secrets, written by scripts/init-env.sh
+.env
+
+# Editors and operating systems
+.idea/
+.vs/
+.vscode/
+*.user
+.DS_Store

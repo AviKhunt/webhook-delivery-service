@@ -1,0 +1,27 @@
+groups:
+  - name: hookline
+    rules:
+      - alert: HooklineFallingBehind
+        expr: max(hookline_queue_oldest_due_seconds) > 120
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: Webhooks are more than two minutes late
+          action: Add workers. If they are idle, check that Postgres is healthy.
+
+      - alert: HooklineWorkersSilent
+        expr: absent_over_time(hookline_queue_pending[5m])
+        labels: { severity: page }
+        annotations:
+          summary: No worker has reported for five minutes
+          action: Deliveries are safe in Postgres but nothing is being sent. Restart the workers.
+
+      - alert: HooklineGivingUp
+        expr: >
+          sum(rate(hookline_attempt_duration_seconds_count{verdict="dead"}[15m]))
+          / sum(rate(hookline_attempt_duration_seconds_count[15m])) > 0.05
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: More than 5% of attempts end in a dead letter
+          action: Find the failing endpoints in the dashboard, then replay once they recover.

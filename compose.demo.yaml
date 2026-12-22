@@ -1,0 +1,35 @@
+# Adds pretend customers to compose.yaml. For your own machine only: it turns off the check that keeps webhooks away
+# from internal addresses, because the simulator lives on one.
+
+x-demo-env: &demo-env
+  Hookline__AllowPrivateDestinations: "true"
+  # Quicker retries than the defaults, so there is something to see within a minute.
+  Dispatcher__BaseDelay: "00:00:02"
+  Dispatcher__Multiplier: "2"
+  Dispatcher__MaxAttempts: "5"
+  Dispatcher__CircuitFailureThreshold: "5"
+  Dispatcher__CircuitCooldown: "00:00:20"
+  Dispatcher__MaxDeliveryAge: "00:02:00"
+
+services:
+  api:
+    environment: *demo-env
+
+  worker:
+    environment: *demo-env
+
+  simulator:
+    build: { context: ., target: simulator }
+    image: hookline-simulator
+    command: ["demo"]
+    init: true
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      HOOKLINE_URL: http://api:8080
+      HOOKLINE_ADMIN_KEY: ${HOOKLINE_ADMIN_KEY:?Run scripts/init-env.sh first}
+      RECEIVER_URL: http://simulator:9090
+    depends_on:
+      api: { condition: service_healthy }

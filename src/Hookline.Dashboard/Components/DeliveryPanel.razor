@@ -1,0 +1,81 @@
+@inject HooklineApi Api
+
+<div class="panel">
+    @if (_error is not null)
+    {
+        <p class="problem" role="alert">@_error</p>
+    }
+    @if (_detail is null)
+    {
+        <p class="hint">Loading attempts…</p>
+    }
+    else
+    {
+        <section>
+            <h2>Attempts</h2>
+            @if (_detail.Attempts.Count == 0)
+            {
+                <p class="hint">Not attempted yet.</p>
+            }
+            <ol class="attempts">
+                @foreach (var attempt in _detail.Attempts)
+                {
+                    <li class="@(attempt.Error is null ? "arrived" : "missed")">
+                        <strong>@(attempt.StatusCode is { } code ? $"HTTP {code}" : attempt.Error)</strong>
+                        <span>@attempt.StartedAt.ToLocalTime().ToString("HH:mm:ss"), took @Wording.Milliseconds(attempt.DurationMs)</span>
+                        @if (!string.IsNullOrEmpty(attempt.ResponseBody))
+                        {
+                            <code>@attempt.ResponseBody</code>
+                        }
+                    </li>
+                }
+            </ol>
+            @if (_detail.Delivery.Status != DeliveryStatus.Pending)
+            {
+                <button type="button" disabled="@_busy" @onclick="ReplayAsync">Send again</button>
+            }
+        </section>
+        <section>
+            <h2>Payload</h2>
+            <pre tabindex="0">@Pretty(_detail.Payload)</pre>
+        </section>
+    }
+</div>
+
+@code {
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+    private DeliveryDetail? _detail;
+    private string? _error;
+    private bool _busy;
+
+    [Parameter, EditorRequired]
+    public DeliveryResponse Delivery { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback OnReplayed { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // The list refreshes every two seconds. Load the details again only when this delivery changed.
+        if (_detail?.Delivery == Delivery)
+        {
+            return;
+        }
+
+        var response = await Api.GetDeliveryAsync(Delivery.Id);
+        (_detail, _error) = (response.Data ?? _detail, response.Error);
+    }
+
+    private async Task ReplayAsync()
+    {
+        _busy = true;
+        var response = await Api.ReplayAsync(Delivery.Id);
+        (_busy, _error) = (false, response.Error);
+        if (response.Success)
+        {
+            await OnReplayed.InvokeAsync();
+        }
+    }
+
+    private static string Pretty(JsonElement payload) => JsonSerializer.Serialize(payload, Indented);
+}

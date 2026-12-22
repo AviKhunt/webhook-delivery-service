@@ -1,0 +1,34 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{csproj,props,slnx,json,yml,yaml,razor,css,html}]
+indent_size = 2
+
+[*.razor]
+indent_size = 4
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.cs]
+csharp_style_namespace_declarations = file_scoped:warning
+csharp_using_directive_placement = outside_namespace:warning
+dotnet_sort_system_directives_first = true
+dotnet_style_require_accessibility_modifiers = always:warning
+dotnet_diagnostic.IDE0005.severity = suggestion
+# DeliveryQueue really is a queue.
+dotnet_diagnostic.CA1711.severity = none
+
+[tests/**.cs]
+# Test names are sentences: Method_Outcome_WhenCondition.
+dotnet_diagnostic.CA1707.severity = none
+
+[**/Migrations/*.cs]
+generated_code = true

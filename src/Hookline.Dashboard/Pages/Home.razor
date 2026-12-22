@@ -1,0 +1,203 @@
+@page "/"
+@implements IDisposable
+@inject HooklineApi Api
+
+<PageTitle>Deliveries – Hookline</PageTitle>
+
+<div class="lead">
+    <h1 tabindex="-1">@(_stats is null ? "Checking your deliveries…" : Wording.Headline(_stats, _endpoints.Length, _endpoints.Count(e => e.CircuitOpenUntil is not null)))</h1>
+    <button type="button" @onclick="() => _sending = true" disabled="@_sending">Send an event</button>
+</div>
+
+@if (_error is not null)
+{
+    <p class="problem" role="alert">@_error</p>
+}
+@if (_sending)
+{
+    <SendEventForm OnClose="() => _sending = false" OnSent="RefreshAsync" />
+}
+@if (_stats is not null)
+{
+    <dl class="figures">
+        <div><dt>Delivered</dt><dd>@Wording.Count(_stats.Succeeded)</dd></div>
+        <div><dt>Gave up</dt><dd>@Wording.Count(_stats.Dead)</dd></div>
+        <div><dt>In progress</dt><dd>@Wording.Count(_stats.Pending)</dd></div>
+        <div><dt>Typical response</dt><dd>@Wording.Milliseconds(_stats.MedianMs)</dd></div>
+        <div><dt>Slowest 5% take over</dt><dd>@Wording.Milliseconds(_stats.P95Ms)</dd></div>
+    </dl>
+    <HourChart Minutes="_stats.Minutes" />
+}
+
+<div class="filters">
+    <div role="group" aria-label="Filter by status">
+        @foreach (var (value, label) in Filters)
+        {
+            <button type="button" class="filter" aria-pressed="@(_status == value ? "true" : "false")" @onclick="() => FilterByStatusAsync(value)">@label</button>
+        }
+    </div>
+    <label class="choice">
+        Endpoint
+        <select @bind="_endpointId" @bind:after="ReloadAsync">
+            <option value="">All</option>
+            @foreach (var endpoint in _endpoints)
+            {
+                <option value="@endpoint.Id">@Wording.ShortUrl(endpoint.Url)</option>
+            }
+        </select>
+    </label>
+</div>
+
+<ol class="log" aria-label="Deliveries, newest first">
+    @foreach (var delivery in _deliveries)
+    {
+        var open = _openId == delivery.Id;
+        <li class="@(open ? "entry open" : "entry")" @key="delivery.Id">
+            <button type="button" class="summary" aria-expanded="@(open ? "true" : "false")" @onclick="() => _openId = open ? null : delivery.Id">
+                <span class="status @StatusClass(delivery)">@Wording.Status(delivery.Status, delivery.AttemptCount)</span>
+                <span class="event">@delivery.EventType</span>
+                <span class="target">@Wording.ShortUrl(delivery.EndpointUrl)</span>
+                <span class="tries">@Tries(delivery)</span>
+                <time datetime="@delivery.CreatedAt.ToString("O")">@Wording.Ago(delivery.CreatedAt, _now)</time>
+            </button>
+            @if (open)
+            {
+                <DeliveryPanel Delivery="delivery" OnReplayed="ReloadAsync" />
+            }
+        </li>
+    }
+</ol>
+@if (_loaded && _deliveries.Count == 0)
+{
+    <p class="empty">No deliveries match. Send an event, or change the filters.</p>
+}
+@if (_nextCursor is not null)
+{
+    <button type="button" class="quiet older" disabled="@_loadingOlder" @onclick="LoadOlderAsync">Show older deliveries</button>
+}
+
+@code {
+    private const int PageSize = 25;
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(2);
+    private static readonly (string Value, string Label)[] Filters =
+        [("", "All"), ("pending", "In progress"), ("succeeded", "Delivered"), ("dead", "Gave up")];
+
+    private readonly CancellationTokenSource _disposed = new();
+    private StatsResponse? _stats;
+    private EndpointResponse[] _endpoints = [];
+    private IReadOnlyList<DeliveryResponse> _deliveries = [];
+    private string? _nextCursor;
+    private string _status = "";
+    private string _endpointId = "";
+    private string? _error;
+    private Guid? _openId;
+    private bool _sending;
+    private bool _loaded;
+    private bool _showingOlder;
+    private bool _loadingOlder;
+    private DateTimeOffset _now = DateTimeOffset.UtcNow;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshAsync();
+        _ = KeepFreshAsync();
+    }
+
+    public void Dispose()
+    {
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
+
+    private async Task KeepFreshAsync()
+    {
+        using var timer = new PeriodicTimer(RefreshInterval);
+        var disposed = _disposed.Token;
+        try
+        {
+            while (await timer.WaitForNextTickAsync(disposed))
+            {
+                await RefreshAsync();
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException) when (disposed.IsCancellationRequested)
+        {
+            // The visitor left the page.
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        var stats = await Api.GetStatsAsync();
+        var endpoints = await Api.ListEndpointsAsync();
+        _stats = stats.Data ?? _stats;
+        _endpoints = endpoints.Data ?? _endpoints;
+        _error = stats.Error ?? endpoints.Error;
+        _now = DateTimeOffset.UtcNow;
+
+        // Replacing the list would throw away the older pages someone is reading.
+        if (!_showingOlder)
+        {
+            await LoadNewestAsync();
+        }
+    }
+
+    private Task FilterByStatusAsync(string status)
+    {
+        _status = status;
+        return ReloadAsync();
+    }
+
+    private Task ReloadAsync()
+    {
+        _showingOlder = false;
+        return LoadNewestAsync();
+    }
+
+    /// <summary>What the list is showing. An answer only fits the view it was requested for.</summary>
+    private (string Status, string EndpointId, bool ShowingOlder) CurrentView => (_status, _endpointId, _showingOlder);
+
+    private async Task LoadNewestAsync()
+    {
+        var asked = CurrentView;
+        var page = await Api.ListDeliveriesAsync(_status, _endpointId, null, PageSize);
+
+        // Ignore an answer that arrives after the visitor moved on.
+        if (page.Data is not null && asked == CurrentView)
+        {
+            (_deliveries, _nextCursor, _loaded) = (page.Data, page.Meta?.NextCursor, true);
+        }
+    }
+
+    private async Task LoadOlderAsync()
+    {
+        (_showingOlder, _loadingOlder) = (true, true);
+        var asked = CurrentView;
+        var page = await Api.ListDeliveriesAsync(_status, _endpointId, _nextCursor, PageSize);
+        _loadingOlder = false;
+        if (page.Data is not null && asked == CurrentView)
+        {
+            (_deliveries, _nextCursor) = ([.. _deliveries, .. page.Data], page.Meta?.NextCursor);
+        }
+    }
+
+    private static string StatusClass(DeliveryResponse delivery) => delivery.Status switch
+    {
+        DeliveryStatus.Succeeded => "arrived",
+        DeliveryStatus.Dead => "missed",
+        _ => "waiting",
+    };
+
+    private string Tries(DeliveryResponse delivery) => delivery switch
+    {
+        { Status: DeliveryStatus.Pending, AttemptCount: 0 } => "",
+        { Status: DeliveryStatus.Pending, NextAttemptAt: { } next } =>
+            $"{delivery.LastError ?? "Sending"}, next try {Wording.Until(next, _now)}",
+        { Status: DeliveryStatus.Dead } => $"{delivery.LastError}, {Plural(delivery.AttemptCount)}",
+        { AttemptCount: 1 } => "First try",
+        _ => $"After {Plural(delivery.AttemptCount)}",
+    };
+
+    private static string Plural(int tries) => tries == 1 ? "1 try" : $"{tries} tries";
+}

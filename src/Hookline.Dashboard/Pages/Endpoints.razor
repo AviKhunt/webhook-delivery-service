@@ -1,0 +1,153 @@
+@page "/endpoints"
+@inject HooklineApi Api
+
+<PageTitle>Endpoints – Hookline</PageTitle>
+
+<div class="lead">
+    <h1 tabindex="-1">Endpoints</h1>
+    <button type="button" disabled="@_adding" @onclick="() => _adding = true">Add an endpoint</button>
+</div>
+
+@if (_error is not null)
+{
+    <p class="problem" role="alert">@_error</p>
+}
+@if (_credentials is not null)
+{
+    <div class="sheet" role="status">
+        <h2>Signing secret for @Wording.ShortUrl(_credentials.Endpoint.Url)</h2>
+        <p>Copy it now. It won't be shown again.</p>
+        <code class="secret">@_credentials.Secret</code>
+        @if (_credentials.PreviousSecretExpiresAt is { } expires)
+        {
+            <p class="hint">The old secret keeps working until @expires.ToLocalTime().ToString("d MMM, HH:mm").</p>
+        }
+        <button type="button" class="quiet" @onclick="() => _credentials = null">I've saved it</button>
+    </div>
+}
+@if (_adding)
+{
+    <form class="sheet" @onsubmit="AddAsync">
+        <h2>Add an endpoint</h2>
+        <label for="url">URL</label>
+        <input id="url" type="url" required placeholder="https://example.com/webhooks" @bind="_url" />
+        <label for="description">Description</label>
+        <input id="description" @bind="_description" />
+        <label for="types">Event types, separated by commas</label>
+        <input id="types" placeholder="Leave empty to receive everything" @bind="_eventTypes" />
+        <div class="actions">
+            <button type="submit" disabled="@_busy">Add endpoint</button>
+            <button type="button" class="quiet" @onclick="() => _adding = false">Cancel</button>
+        </div>
+    </form>
+}
+
+<ul class="endpoints">
+    @foreach (var endpoint in _endpoints)
+    {
+        <li>
+            <div>
+                <h2>@Wording.ShortUrl(endpoint.Url)</h2>
+                <p>@endpoint.Description</p>
+                <p class="hint">@(endpoint.EventTypes.Count == 0 ? "Receives every event" : "Receives " + string.Join(", ", endpoint.EventTypes))</p>
+            </div>
+            <p class="status @HealthClass(endpoint)">@Health(endpoint)</p>
+            <div class="actions">
+                <button type="button" class="quiet" disabled="@_busy" @onclick="() => ToggleAsync(endpoint)">@(endpoint.Status == EndpointStatus.Enabled ? "Pause" : "Resume")</button>
+                <button type="button" class="quiet" disabled="@_busy" @onclick="() => RotateAsync(endpoint)">New secret</button>
+            </div>
+        </li>
+    }
+</ul>
+@if (_loaded && _endpoints.Length == 0)
+{
+    <p class="empty">No endpoints yet. Add one to start receiving events.</p>
+}
+
+@code {
+    private EndpointResponse[] _endpoints = [];
+    private EndpointCredentials? _credentials;
+    private string? _error;
+    private string _url = "";
+    private string _description = "";
+    private string _eventTypes = "";
+    private bool _adding;
+    private bool _loaded;
+
+    // One change at a time. A double click must not register a URL twice.
+    private bool _busy;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var response = await Api.ListEndpointsAsync();
+        (_endpoints, _error, _loaded) = (response.Data ?? _endpoints, response.Error, true);
+    }
+
+    private async Task AddAsync()
+    {
+        var types = _eventTypes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var response = await ChangeAsync(
+            () => Api.CreateEndpointAsync(new CreateEndpointRequest(_url.Trim(), _description.Trim(), types)));
+        if (!response.Success)
+        {
+            _error = response.Details?.Values.SelectMany(v => v).FirstOrDefault() ?? response.Error;
+            return;
+        }
+
+        (_url, _description, _eventTypes, _adding) = ("", "", "", false);
+        await ShowCredentialsAsync(response.Data);
+    }
+
+    private async Task RotateAsync(EndpointResponse endpoint)
+    {
+        var response = await ChangeAsync(() => Api.RotateSecretAsync(endpoint.Id));
+        await ShowCredentialsAsync(response.Data);
+        _error = response.Error ?? _error;
+    }
+
+    private async Task<ApiResponse<T>> ChangeAsync<T>(Func<Task<ApiResponse<T>>> change)
+    {
+        _busy = true;
+        try
+        {
+            return await change();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ShowCredentialsAsync(EndpointCredentials? credentials)
+    {
+        _credentials = credentials ?? _credentials;
+        await LoadAsync();
+    }
+
+    private async Task ToggleAsync(EndpointResponse endpoint)
+    {
+        var wanted = endpoint.Status == EndpointStatus.Enabled ? EndpointStatus.Disabled : EndpointStatus.Enabled;
+        var response = await ChangeAsync(() => Api.SetStatusAsync(endpoint.Id, wanted));
+        await LoadAsync();
+        _error = response.Error ?? _error;
+    }
+
+    private static string Health(EndpointResponse endpoint) => endpoint switch
+    {
+        { Status: EndpointStatus.Disabled, DisabledReason: null } => "Paused",
+        { Status: EndpointStatus.Disabled } => $"Paused. {endpoint.DisabledReason}",
+        { CircuitOpenUntil: { } until } when until > DateTimeOffset.UtcNow =>
+            $"Resting after {endpoint.ConsecutiveFailures} failures in a row. Next check {Wording.Until(until, DateTimeOffset.UtcNow)}.",
+        { ConsecutiveFailures: > 0 } => $"Failing, {endpoint.ConsecutiveFailures} in a row",
+        _ => "Healthy",
+    };
+
+    private static string HealthClass(EndpointResponse endpoint) => endpoint switch
+    {
+        { Status: EndpointStatus.Disabled } => "waiting",
+        { ConsecutiveFailures: > 0 } => "missed",
+        _ => "arrived",
+    };
+}

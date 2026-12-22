@@ -1,0 +1,8 @@
+# Hookline pushes its metrics over OTLP, so there is nothing to scrape.
+rule_files:
+  - alerts.yml
+
+otlp:
+  promote_resource_attributes:
+    - service.name
+    - service.instance.id

@@ -1,0 +1,13 @@
+**/bin
+**/obj
+**/TestResults
+.git
+.github
+.env
+docs
+tests
+compose*.yaml
+scripts
+deploy
+Dockerfile
+*.md

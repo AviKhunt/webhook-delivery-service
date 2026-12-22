@@ -1,0 +1,82 @@
+name: hookline
+
+# Safe defaults: customers can only register public https addresses. compose.demo.yaml relaxes that for the local demo.
+
+x-hookline: &hookline
+  # As the first process in a container, a crashed .NET app hangs instead of exiting, and is never restarted.
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+x-hookline-env: &hookline-env
+  ConnectionStrings__Hookline: Host=postgres;Database=hookline;Username=hookline;Password=${POSTGRES_PASSWORD:?Run scripts/init-env.sh first}
+  Hookline__AdminKey: ${HOOKLINE_ADMIN_KEY:?Run scripts/init-env.sh first}
+  Hookline__EncryptionKey: ${HOOKLINE_ENCRYPTION_KEY:?Run scripts/init-env.sh first}
+  RateLimit__PermitsPerSecond: ${RATE_LIMIT:-200}
+  OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: ${OTLP_METRICS_ENDPOINT:-}
+  OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+  OTEL_METRIC_EXPORT_INTERVAL: "15000"
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: hookline
+      POSTGRES_USER: hookline
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run scripts/init-env.sh first}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP, because the server that prepares a new volume listens on its socket only and is about to restart.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U hookline -d hookline"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  migrate:
+    <<: *hookline
+    build: { context: ., target: api }
+    image: hookline-api
+    command: ["migrate"]
+    environment: *hookline-env
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *hookline
+    build: { context: ., target: api }
+    image: hookline-api
+    environment: *hookline-env
+    ports:
+      - "127.0.0.1:${HOOKLINE_PORT:-8080}:8080"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    <<: *hookline
+    build: { context: ., target: worker }
+    image: hookline-worker
+    environment: *hookline-env
+    stop_grace_period: 30s
+    deploy:
+      replicas: 2
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    profiles: [monitoring]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --web.enable-otlp-receiver
+    volumes:
+      - ./deploy/prometheus:/etc/prometheus:ro
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+
+volumes:
+  postgres:

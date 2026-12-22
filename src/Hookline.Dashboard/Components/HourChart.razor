@@ -1,0 +1,61 @@
+<figure class="hour">
+    <figcaption>
+        <span class="legend"><i class="swatch arrived"></i>Arrived</span>
+        <span class="legend"><i class="swatch missed"></i>Failed attempts</span>
+        <output>@Readout</output>
+    </figcaption>
+    <svg viewBox="0 0 @Width @Height" preserveAspectRatio="none" role="img" aria-label="Attempts per minute over the last hour. @Readout">
+        @for (var i = 0; i < _timeline.Columns.Count; i++)
+        {
+            var column = _timeline.Columns[i];
+            var x = i * ColumnWidth;
+            <g class="@(column == _hovered ? "column on" : "column")" @onmouseenter="() => _hovered = column" @onmouseleave="() => _hovered = null">
+                <rect class="hit" x="@x" y="0" width="@ColumnWidth" height="@Height" />
+                <rect class="arrived" x="@(x + Gap)" y="@Svg(_timeline.Baseline - column.ArrivedHeight)" width="@(ColumnWidth - (2 * Gap))" height="@Svg(column.ArrivedHeight)" />
+                <rect class="missed" x="@(x + Gap)" y="@Svg(_timeline.Baseline + LineGap)" width="@(ColumnWidth - (2 * Gap))" height="@Svg(Math.Max(0, column.FailedHeight - LineGap))" />
+            </g>
+        }
+        <line class="line" x1="0" x2="@Width" y1="@Svg(_timeline.Baseline)" y2="@Svg(_timeline.Baseline)" />
+    </svg>
+    <div class="ends"><span>1 hour ago</span><span>now</span></div>
+    <details>
+        <summary>Show as a table</summary>
+        <table>
+            <thead><tr><th scope="col">Minute</th><th scope="col">Arrived</th><th scope="col">Failed attempts</th></tr></thead>
+            <tbody>
+                @foreach (var minute in Minutes.Where(m => m.Succeeded + m.Failed > 0).Reverse())
+                {
+                    <tr><td>@Time(minute)</td><td>@Wording.Count(minute.Succeeded)</td><td>@Wording.Count(minute.Failed)</td></tr>
+                }
+            </tbody>
+        </table>
+    </details>
+</figure>
+
+@code {
+    private const int ColumnWidth = 20;
+    private const int Gap = 2;
+    private const int Height = 150;
+    private const int LineGap = 2;
+    private Timeline _timeline = new(0, []);
+    private TimelineColumn? _hovered;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<MinuteBucket> Minutes { get; set; } = [];
+
+    private int Width => Math.Max(1, Minutes.Count) * ColumnWidth;
+
+    private string Readout => _hovered is { Bucket: var bucket }
+        ? $"{Time(bucket)}: {Wording.Count(bucket.Succeeded)} arrived, {Wording.Count(bucket.Failed)} failed"
+        : $"Busiest minute: {Wording.Count(Minutes.Select(m => m.Succeeded + m.Failed).DefaultIfEmpty().Max())} attempts";
+
+    protected override void OnParametersSet()
+    {
+        _timeline = Timeline.From(Minutes, Height - LineGap);
+        _hovered = _timeline.Columns.FirstOrDefault(c => c.Bucket.Minute == _hovered?.Bucket.Minute);
+    }
+
+    private static string Time(MinuteBucket bucket) => bucket.Minute.ToLocalTime().ToString("HH:mm");
+
+    private static string Svg(double value) => value.ToString("0.##");
+}

@@ -1,0 +1,24 @@
+@inject ApiSession Session
+
+<main class="connect">
+    <PageTitle>Hookline</PageTitle>
+    <h1>Hookline delivers your webhooks, and keeps trying until they land.</h1>
+    <form @onsubmit="ConnectAsync">
+        <label for="key">API key</label>
+        <div class="field-row">
+            <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="hk_" @bind="_key" @bind:event="oninput" />
+            <button type="submit" disabled="@string.IsNullOrWhiteSpace(_key)">Open dashboard</button>
+        </div>
+        @if (Session.Problem is not null)
+        {
+            <p class="problem" role="alert">@Session.Problem</p>
+        }
+        <p class="hint">The key stays in this browser tab and is forgotten when you close it.</p>
+    </form>
+</main>
+
+@code {
+    private string _key = "";
+
+    private Task ConnectAsync() => Session.ConnectAsync(_key.Trim());
+}

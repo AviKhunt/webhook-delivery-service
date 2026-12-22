@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Hookline.Api/Hookline.Api.csproj" />
+    <Project Path="src/Hookline.Contracts/Hookline.Contracts.csproj" />
+    <Project Path="src/Hookline.Core/Hookline.Core.csproj" />
+    <Project Path="src/Hookline.Dashboard/Hookline.Dashboard.csproj" />
+    <Project Path="src/Hookline.Infrastructure/Hookline.Infrastructure.csproj" />
+    <Project Path="src/Hookline.Worker/Hookline.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Hookline.IntegrationTests/Hookline.IntegrationTests.csproj" />
+    <Project Path="tests/Hookline.UnitTests/Hookline.UnitTests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Hookline.Simulator/Hookline.Simulator.csproj" />
+  </Folder>
+</Solution>

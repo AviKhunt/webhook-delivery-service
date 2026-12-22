@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  lint:
+    name: Format and dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet restore
+      - run: dotnet format --no-restore --verify-no-changes
+      - name: Fail on known vulnerable packages
+        shell: bash # Adds pipefail, so a failed audit is not mistaken for a clean one.
+        run: |
+          dotnet list package --vulnerable --include-transitive | tee audit.txt
+          ! grep -q "has the following vulnerable packages" audit.txt
+      - name: Fail when the model and migrations disagree
+        run: |
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes -p src/Hookline.Infrastructure -s src/Hookline.Infrastructure
+
+  test:
+    name: Tests (${{ matrix.suite }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [UnitTests, IntegrationTests]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: >
+          dotnet test --project tests/Hookline.${{ matrix.suite }}
+          --coverage --coverage-output-format cobertura --coverage-output coverage.xml
+          --results-directory results
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: results-${{ matrix.suite }}
+          path: results
+
+  containers:
+    name: Containers under load
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Every event must arrive, correctly signed
+        run: scripts/demo.sh load --events 1000
+      - if: failure()
+        run: docker compose logs --no-color

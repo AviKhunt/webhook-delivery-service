@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Hookline.Infrastructure\Hookline.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

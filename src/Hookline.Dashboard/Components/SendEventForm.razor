@@ -1,0 +1,58 @@
+@inject HooklineApi Api
+
+<form class="sheet" @onsubmit="SendAsync">
+    <h2>Send an event</h2>
+    <label for="event-type">Event type</label>
+    <input id="event-type" @bind="_eventType" spellcheck="false" autocomplete="off" />
+    <label for="payload">JSON payload</label>
+    <textarea id="payload" rows="5" spellcheck="false" @bind="_payload"></textarea>
+    <div class="actions">
+        <button type="submit" disabled="@_busy">Send event</button>
+        <button type="button" class="quiet" @onclick="OnClose">Close</button>
+        @if (_result is not null)
+        {
+            <p class="@(_failed ? "problem" : "hint")" role="status">@_result</p>
+        }
+    </div>
+</form>
+
+@code {
+    private string _eventType = "order.created";
+    private string _payload = "{\n  \"orderId\": \"ord_1\",\n  \"total\": 49.5\n}";
+    private string? _result;
+    private bool _failed;
+    private bool _busy;
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    [Parameter]
+    public EventCallback OnSent { get; set; }
+
+    private async Task SendAsync()
+    {
+        JsonElement payload;
+        try
+        {
+            payload = JsonElement.Parse(_payload);
+        }
+        catch (JsonException exception)
+        {
+            (_failed, _result) = (true, $"The payload is not valid JSON (line {exception.LineNumber + 1}).");
+            return;
+        }
+
+        _busy = true;
+        var response = await Api.SendMessageAsync(_eventType.Trim(), payload);
+        _busy = false;
+        _failed = !response.Success;
+        _result = response switch
+        {
+            { Success: true, Data.Deliveries: 0 } => "Sent, but no endpoint is subscribed to this event type.",
+            { Success: true, Data.Deliveries: 1 } => "Sent to 1 endpoint.",
+            { Success: true } => $"Sent to {response.Data!.Deliveries} endpoints.",
+            _ => response.Details?.Values.SelectMany(v => v).FirstOrDefault() ?? response.Error,
+        };
+        await OnSent.InvokeAsync();
+    }
+}

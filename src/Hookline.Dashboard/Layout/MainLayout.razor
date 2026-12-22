@@ -1,0 +1,29 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject ApiSession Session
+
+@if (Session.ApiKey is null)
+{
+    <ConnectForm />
+}
+else
+{
+    <header class="bar">
+        <a class="wordmark" href="">Hookline</a>
+        <nav aria-label="Main">
+            <NavLink href="" Match="NavLinkMatch.All">Deliveries</NavLink>
+            <NavLink href="endpoints">Endpoints</NavLink>
+            <a href="docs" target="_blank" rel="noopener">API reference</a>
+        </nav>
+        <button type="button" class="quiet" @onclick="Session.DisconnectAsync">Disconnect</button>
+    </header>
+    <main>
+        @Body
+    </main>
+}
+
+@code {
+    protected override void OnInitialized() => Session.Changed += StateHasChanged;
+
+    public void Dispose() => Session.Changed -= StateHasChanged;
+}
