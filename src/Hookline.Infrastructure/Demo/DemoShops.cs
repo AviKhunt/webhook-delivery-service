@@ -61,6 +61,21 @@ public sealed partial class DemoShops(
         }
     }
 
+    /// <summary>
+    /// Starts without shops. The keys of a demo can change with every start, and then nobody can open the old ones.
+    /// </summary>
+    public override async Task StartAsync(CancellationToken cancellationToken)
+    {
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<HooklineDbContext>().Tenants
+                .Where(t => t.ExpiresAt != null)
+                .ExecuteDeleteAsync(cancellationToken);
+        }
+
+        await base.StartAsync(cancellationToken);
+    }
+
     public override void Dispose()
     {
         _turn.Dispose();

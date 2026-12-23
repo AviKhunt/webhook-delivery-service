@@ -69,7 +69,11 @@ Strangers use the demo, so it has limits. They apply to every tenant, so don't t
 | `Demo__ChangesPerShop` | `60` | Events, replays and endpoint changes in ten minutes |
 | `Demo__PagesPerAddress` | `400` | Pages and files in ten minutes. A first visit loads about 45. |
 
-One container with 512 MB of memory is enough. Besides the required settings, use these:
+The demo doesn't need `Hookline__AdminKey` or `Hookline__EncryptionKey`. If one is missing, the API makes a random key when
+it starts and keeps it in memory. Nobody knows that admin key, so the admin routes can't be used. A restart ends the open
+shops, and visitors have to open a new one.
+
+One container with 512 MB of memory is enough. Besides the database connection, use these settings:
 
 ```
 Hookline__RunDispatcherInApi=true

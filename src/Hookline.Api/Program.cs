@@ -15,6 +15,7 @@ if (args is ["healthcheck"])
 }
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Configuration.AddDemoKeys();
 var settings = builder.Configuration.GetSection(HooklineOptions.SectionName).Get<HooklineOptions>() ?? new HooklineOptions();
 
 builder.Services.AddHookline(builder.Configuration);

@@ -11,6 +11,12 @@ public sealed class DemoTests(PostgresFixture postgres)
 {
     private const string PublicUrl = "https://demo.hookline.test";
 
+    private static readonly Dictionary<string, string?> WithoutKeys = new()
+    {
+        ["Hookline:AdminKey"] = "",
+        ["Hookline:EncryptionKey"] = "",
+    };
+
     [Fact]
     public async Task TheDemo_IsOff_UnlessItHasAPublicUrl()
     {
@@ -77,6 +83,55 @@ public sealed class DemoTests(PostgresFixture postgres)
         await using var system = await HooklineSystem.StartAsync(postgres, new() { ["Demo:PublicUrl"] = publicUrl });
 
         Assert.Throws<OptionsValidationException>(() => system.Client());
+    }
+
+    [Fact]
+    public async Task ADemoWithoutKeys_CreatesItsOwn_AndHasNoAdmin()
+    {
+        await using var system = await StartDemoAsync(WithoutKeys);
+
+        var shop = await OpenShopAsync(system);
+        var created = await shop.CreateEndpointAsync(PublicUrl + "/demo/my-endpoint");
+        var admin = await system.Client(HooklineSystem.AdminKey).PostAsJsonAsync(
+            "/v1/tenants", new CreateTenantRequest("Acme"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(EndpointStatus.Enabled, created.Endpoint.Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, admin.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Hookline:AdminKey", "too-short")]
+    [InlineData("Hookline:EncryptionKey", "bm90IDMyIGJ5dGVz")]
+    public async Task ADemoWithABadKey_DoesNotStart(string setting, string key)
+    {
+        await using var system = await StartDemoAsync(new() { [setting] = key });
+
+        Assert.Throws<OptionsValidationException>(() => system.Client());
+    }
+
+    [Theory]
+    [InlineData("Hookline:AdminKey")]
+    [InlineData("Hookline:EncryptionKey")]
+    public async Task WithoutTheDemo_BothKeysAreRequired(string setting)
+    {
+        await using var system = await HooklineSystem.StartAsync(postgres, new() { [setting] = "" });
+
+        Assert.Throws<OptionsValidationException>(() => system.Client());
+    }
+
+    [Fact]
+    public async Task ARestart_EndsTheOpenShops_ButRealTenantsStay()
+    {
+        await using var before = await StartDemoAsync();
+        await OpenShopAsync(before);
+        var customer = await before.CreateTenantAsync();
+
+        await using var after = await StartDemoAsync(new() { ["ConnectionStrings:Hookline"] = before.ConnectionString });
+        var tenant = await after.Client(customer.Credentials.ApiKey)
+            .GetAsync("/v1/stats", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, tenant.StatusCode);
+        Assert.Equal(0L, await before.SqlAsync("SELECT count(*) FROM tenants WHERE expires_at IS NOT NULL"));
     }
 
     [Fact]
