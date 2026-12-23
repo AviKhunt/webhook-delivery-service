@@ -15,6 +15,11 @@ public sealed class HooklineApi(HttpClient http, ApiSession session)
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
+    public Task<ApiResponse<DemoInfo>> GetDemoAsync() => SendAsync<DemoInfo>(HttpMethod.Get, "v1/demo");
+
+    /// <summary>Opens a demo shop. The answer holds the key to it.</summary>
+    public Task<ApiResponse<TenantCredentials>> OpenDemoAsync() => SendAsync<TenantCredentials>(HttpMethod.Post, "v1/demo");
+
     public Task<ApiResponse<StatsResponse>> GetStatsAsync() => SendAsync<StatsResponse>(HttpMethod.Get, "v1/stats");
 
     public Task<ApiResponse<EndpointResponse[]>> ListEndpointsAsync() =>
@@ -53,7 +58,7 @@ public sealed class HooklineApi(HttpClient http, ApiSession session)
         {
             Content = body is null ? null : JsonContent.Create(body, options: Json),
         };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        request.Headers.Authorization = key is null ? null : new AuthenticationHeaderValue("Bearer", key);
 
         try
         {
@@ -68,7 +73,7 @@ public sealed class HooklineApi(HttpClient http, ApiSession session)
         }
         catch (Exception exception) when (exception is HttpRequestException or JsonException or OperationCanceledException)
         {
-            return new ApiResponse<T>(false, Error: "Hookline can't be reached. Trying again shortly.");
+            return new ApiResponse<T>(false, Error: "Hookline can't be reached right now.");
         }
     }
 }

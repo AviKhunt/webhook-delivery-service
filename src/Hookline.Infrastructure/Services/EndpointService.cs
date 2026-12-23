@@ -1,9 +1,9 @@
 using Hookline.Contracts;
 using Hookline.Core.Signing;
-using Hookline.Core.Validation;
 using Hookline.Infrastructure.Persistence;
 using Hookline.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace Hookline.Infrastructure.Services;
@@ -16,7 +16,8 @@ public enum RotationOutcome
 }
 
 /// <summary>Manages a tenant's endpoints. Every query is scoped to the tenant.</summary>
-public sealed class EndpointService(HooklineDbContext db, SecretProtector protector, TimeProvider time)
+public sealed class EndpointService(
+    HooklineDbContext db, SecretProtector protector, TimeProvider time, IOptions<HooklineOptions> options)
 {
     /// <summary>How long the old secret keeps signing after a rotation.</summary>
     private static readonly TimeSpan RotationOverlap = TimeSpan.FromHours(24);
@@ -30,7 +31,7 @@ public sealed class EndpointService(HooklineDbContext db, SecretProtector protec
         // Locking the tenant makes parallel requests take turns, so they cannot all see the last free place.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.Database.ExecuteSqlAsync($"SELECT 1 FROM tenants WHERE id = {tenantId} FOR NO KEY UPDATE", cancellationToken);
-        if (await db.Endpoints.CountAsync(e => e.TenantId == tenantId, cancellationToken) >= InputRules.MaxEndpointsPerTenant)
+        if (await db.Endpoints.CountAsync(e => e.TenantId == tenantId, cancellationToken) >= options.Value.MaxEndpointsPerTenant)
         {
             return null;
         }

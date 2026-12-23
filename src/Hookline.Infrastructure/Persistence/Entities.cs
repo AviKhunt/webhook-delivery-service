@@ -8,6 +8,9 @@ public sealed class Tenant
     public required string Name { get; init; }
     public required byte[] ApiKeyHash { get; set; }
     public DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>When the tenant is deleted with everything it has. Null means never.</summary>
+    public DateTimeOffset? ExpiresAt { get; init; }
 }
 
 public sealed class WebhookEndpoint

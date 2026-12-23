@@ -13,6 +13,7 @@ All settings can be set as environment variables. Put `__` between the section a
 | `Hookline__AllowPrivateDestinations` | `false` | Turns off the SSRF protection. Never use it in production. |
 | `Hookline__RunDispatcherInApi` | `false` | Runs a worker inside the API, for single-container hosting |
 | `Hookline__MigrateOnStartup` | `false` | Applies migrations at startup, for single-container hosting |
+| `Hookline__MaxEndpointsPerTenant` | `50` | |
 | `Dispatcher__Concurrency` | `64` | Open requests per worker |
 | `Dispatcher__PerEndpointConcurrency` | `8` | Open requests to one endpoint, per worker |
 | `Dispatcher__PerTenantConcurrency` | `16` | Open requests for one tenant, per worker |
@@ -25,6 +26,8 @@ All settings can be set as environment variables. Put `__` between the section a
 | `Dispatcher__MaxDeliveryAge` | `3.00:00:00` | How long a delivery can wait for a failing or paused endpoint |
 | `Dispatcher__RetentionDays` | `30` | Counted from when the last delivery of a message finished |
 | `RateLimit__PermitsPerSecond` | `200` | Per tenant, per API instance |
+| `ForwardedHeaders__ForwardedForHeaderName` | `X-Forwarded-For` | The header your proxy puts the client address in |
+| `Demo__PublicUrl` | off | Turns on the [public demo](#public-demo) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | off | Standard OpenTelemetry variable. There are separate ones for metrics and traces. |
 
 The app does not start if a required value is missing or a value is not valid.
@@ -45,6 +48,42 @@ The containers need an init process. `compose.yaml` does this with `init: true`.
 restarted.
 
 Migrations run before the new code is live, so they also have to work with the previous version.
+
+## Public demo
+
+Set `Demo__PublicUrl` to the https address of the deployment, and visitors can open the dashboard without a key. Each one
+gets a shop with three endpoints and some events, which is deleted after an hour. The API plays the receivers itself, under
+`/demo/`.
+
+Strangers use the demo, so it has limits. They apply to every tenant, so don't turn it on where you have real customers.
+
+- Endpoints can only point at the demo itself.
+- A request body can be at most 4 KB.
+
+| Setting | Default | Notes |
+|---|---|---|
+| `Demo__MaxShops` | `20` | Shops that can exist at the same time |
+| `Demo__ShopLifetime` | `01:00:00` | |
+| `Demo__EventInterval` | `00:00:04` | Time between events in a new shop. They stop after 15 minutes. |
+| `Demo__ShopsPerAddress` | `5` | Per hour |
+| `Demo__ChangesPerShop` | `60` | Events, replays and endpoint changes in ten minutes |
+| `Demo__PagesPerAddress` | `400` | Pages and files in ten minutes. A first visit loads about 45. |
+
+One container with 512 MB of memory is enough. Besides the required settings, use these:
+
+```
+Hookline__RunDispatcherInApi=true
+Hookline__MigrateOnStartup=true
+Hookline__MaxEndpointsPerTenant=5
+RateLimit__PermitsPerSecond=10
+Dispatcher__MaxAttempts=3
+Dispatcher__BaseDelay=00:00:02
+Dispatcher__Multiplier=2
+Dispatcher__RetentionDays=1
+ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
+```
+
+Run only one instance. The limits are counted in memory, so each instance would have its own.
 
 ## Monitoring
 

@@ -12,7 +12,6 @@ public static partial class InputRules
     public const int MaxEventTypeLength = 128;
     public const int MaxEventTypesPerEndpoint = 50;
     public const int MaxIdempotencyKeyLength = 255;
-    public const int MaxEndpointsPerTenant = 50;
     public const int MaxPayloadBytes = 256 * 1024;
 
     /// <summary>JSON readers stop at 64 levels by default. This leaves room for the response around the payload.</summary>

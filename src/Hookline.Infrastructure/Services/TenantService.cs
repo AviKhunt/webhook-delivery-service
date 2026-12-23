@@ -8,10 +8,18 @@ namespace Hookline.Infrastructure.Services;
 
 public sealed class TenantService(HooklineDbContext db, ApiKeyIssuer keys)
 {
-    public async Task<TenantCredentials> CreateAsync(string name, CancellationToken cancellationToken)
+    /// <param name="expiresAt">When to delete the tenant again, or null to keep it.</param>
+    public async Task<TenantCredentials> CreateAsync(
+        string name, DateTimeOffset? expiresAt, CancellationToken cancellationToken)
     {
         var apiKey = keys.Issue();
-        var tenant = new Tenant { Id = Guid.CreateVersion7(), Name = name, ApiKeyHash = ApiKey.Hash(apiKey) };
+        var tenant = new Tenant
+        {
+            Id = Guid.CreateVersion7(),
+            Name = name,
+            ApiKeyHash = ApiKey.Hash(apiKey),
+            ExpiresAt = expiresAt,
+        };
         db.Tenants.Add(tenant);
         await db.SaveChangesAsync(cancellationToken);
         return new TenantCredentials(tenant.Id, tenant.Name, apiKey);

@@ -1,4 +1,5 @@
 using Hookline.Infrastructure.Delivery;
+using Hookline.Infrastructure.Demo;
 using Hookline.Infrastructure.Persistence;
 using Hookline.Infrastructure.Security;
 using Hookline.Infrastructure.Services;
@@ -67,6 +68,20 @@ public static class ServiceCollectionExtensions
         services.AddHostedService<MaintenanceService>();
         services.AddOptions<HostOptions>().Configure<IOptions<DispatcherOptions>>(
             (host, dispatcher) => host.ShutdownTimeout = dispatcher.Value.RequestTimeout + ShutdownMargin);
+        return services;
+    }
+
+    /// <summary>Registers the public demo. It stays off until it has a public URL.</summary>
+    public static IServiceCollection AddHooklineDemo(this IServiceCollection services, IConfiguration configuration)
+    {
+        var section = configuration.GetSection(DemoOptions.SectionName);
+        services.AddOptions<DemoOptions>().Bind(section).ValidateDataAnnotations().ValidateOnStart();
+        if (!string.IsNullOrWhiteSpace(section[nameof(DemoOptions.PublicUrl)]))
+        {
+            services.AddSingleton<DemoShops>();
+            services.AddHostedService(provider => provider.GetRequiredService<DemoShops>());
+        }
+
         return services;
     }
 

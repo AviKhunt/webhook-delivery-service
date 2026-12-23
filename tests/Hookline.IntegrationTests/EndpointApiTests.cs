@@ -107,4 +107,17 @@ public sealed class EndpointApiTests(PostgresFixture postgres)
         Assert.Equal(4, responses.Count(r => r.StatusCode == HttpStatusCode.Conflict));
         Assert.Equal(HttpStatusCode.OK, nextDay.StatusCode);
     }
+
+    [Fact]
+    public async Task ATenant_CannotHaveMoreEndpointsThanTheLimit()
+    {
+        await using var system = await HooklineSystem.StartAsync(postgres, new() { ["Hookline:MaxEndpointsPerTenant"] = "1" });
+        var tenant = await system.CreateTenantAsync();
+        await tenant.CreateEndpointAsync(system.Receiver.BaseUrl + "/first");
+
+        var second = await tenant.Http.PostAsJsonAsync(
+            "/v1/endpoints", new CreateEndpointRequest(system.Receiver.BaseUrl + "/second"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+    }
 }

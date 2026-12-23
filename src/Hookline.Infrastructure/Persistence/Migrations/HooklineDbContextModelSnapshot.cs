@@ -144,6 +144,10 @@ namespace Hookline.Infrastructure.Persistence.Migrations
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("now()");
 
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -156,6 +160,10 @@ namespace Hookline.Infrastructure.Persistence.Migrations
                     b.HasIndex("ApiKeyHash")
                         .IsUnique()
                         .HasDatabaseName("ix_tenants_api_key_hash");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_tenants_expires_at")
+                        .HasFilter("expires_at IS NOT NULL");
 
                     b.ToTable("tenants", (string)null);
                 });

@@ -18,6 +18,9 @@ public sealed class HooklineOptions : IValidatableObject
     /// <summary>Allows http and internal destinations. Only for local development and tests.</summary>
     public bool AllowPrivateDestinations { get; init; }
 
+    [Range(1, 10_000)]
+    public int MaxEndpointsPerTenant { get; init; } = 50;
+
     /// <summary>Runs the dispatcher inside the API process, for single-container hosting.</summary>
     public bool RunDispatcherInApi { get; init; }
 

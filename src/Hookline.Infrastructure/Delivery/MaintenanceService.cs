@@ -6,7 +6,7 @@ using Npgsql;
 
 namespace Hookline.Infrastructure.Delivery;
 
-/// <summary>Measures the backlog for alerts, gives up on deliveries that waited too long, and deletes old history.</summary>
+/// <summary>Measures the backlog for alerts, gives up on deliveries that waited too long, and deletes old history and expired tenants.</summary>
 public sealed partial class MaintenanceService(
     NpgsqlDataSource dataSource,
     DeliveryQueue queue,
@@ -64,6 +64,7 @@ public sealed partial class MaintenanceService(
                 metrics.QueueMeasured(await queue.MeasureAsync(stoppingToken));
                 await GiveUpOnOverdueAsync(stoppingToken);
                 await DeleteExpiredAsync(stoppingToken);
+                await DeleteExpiredTenantsAsync(stoppingToken);
             }
             catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
             {
@@ -96,6 +97,17 @@ public sealed partial class MaintenanceService(
         }
 
         return total;
+    }
+
+    /// <summary>Deletes tenants that were only meant to exist for a while, with everything they have.</summary>
+    public async Task DeleteExpiredTenantsAsync(CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand("DELETE FROM tenants WHERE expires_at < now()");
+        var deleted = await command.ExecuteNonQueryAsync(cancellationToken);
+        if (deleted > 0)
+        {
+            LogTenantsDeleted(deleted);
+        }
     }
 
     private static async Task<int> InBatchesAsync(Func<CancellationToken, Task<int>> runBatch, CancellationToken cancellationToken)
@@ -151,6 +163,9 @@ public sealed partial class MaintenanceService(
 
     [LoggerMessage(LogLevel.Information, "Deleted {Count} messages past their retention period")]
     private partial void LogDeleted(int count);
+
+    [LoggerMessage(LogLevel.Information, "Deleted {Count} expired tenants")]
+    private partial void LogTenantsDeleted(int count);
 
     [LoggerMessage(LogLevel.Error, "Maintenance pass failed and will run again")]
     private partial void LogFailed(Exception exception);

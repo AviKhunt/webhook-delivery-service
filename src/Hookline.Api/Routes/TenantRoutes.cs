@@ -26,7 +26,7 @@ internal static class TenantRoutes
                 .Require(false, "name", $"Use 1 to {InputRules.MaxNameLength} characters.").Problems);
         }
 
-        var tenant = await tenants.CreateAsync(name, cancellationToken);
+        var tenant = await tenants.CreateAsync(name, expiresAt: null, cancellationToken);
         return Envelope.Created($"/v1/tenants/{tenant.Id}", tenant);
     }
 

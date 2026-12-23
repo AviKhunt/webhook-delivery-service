@@ -29,7 +29,7 @@ public sealed class ApiSession(IJSRuntime js)
     /// <summary>Ends the session because the API refused the key, unless the visitor has already left or switched keys.</summary>
     public Task RejectAsync(string? refusedKey) => refusedKey is null || refusedKey != ApiKey
         ? Task.CompletedTask
-        : EndAsync("Hookline doesn't know this key. Check that you copied all of it.");
+        : EndAsync("Hookline doesn't know this key. It may be incomplete or no longer valid.");
 
     private async Task EndAsync(string? problem)
     {

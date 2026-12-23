@@ -1,5 +1,6 @@
 using Hookline.Core.Security;
 using Hookline.Core.Validation;
+using Hookline.Infrastructure.Demo;
 
 namespace Hookline.Api.Routes;
 
@@ -22,9 +23,10 @@ internal sealed class RequestValidator
         return this;
     }
 
-    public RequestValidator Url(string? url, bool allowInsecure)
+    public RequestValidator Url(string? url, bool allowInsecure, DemoOptions demo)
     {
-        var problem = EndpointUrl.Validate(url, allowInsecure);
+        var problem = EndpointUrl.Validate(url, allowInsecure)
+            ?? (demo.Allows(url) ? null : $"This demo only sends webhooks to itself. Try {demo.ReceiverUrl}my-endpoint.");
         return Require(problem is null, "url", problem ?? "");
     }
 

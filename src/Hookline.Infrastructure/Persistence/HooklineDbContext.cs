@@ -31,6 +31,7 @@ public sealed class HooklineDbContext(DbContextOptions<HooklineDbContext> option
         tenant.Property(t => t.Name).HasMaxLength(InputRules.MaxNameLength);
         tenant.Property(t => t.CreatedAt).HasDefaultValueSql(Now);
         tenant.HasIndex(t => t.ApiKeyHash).IsUnique();
+        tenant.HasIndex(t => t.ExpiresAt).HasFilter("expires_at IS NOT NULL");
     }
 
     private static void ConfigureEndpoint(EntityTypeBuilder<WebhookEndpoint> endpoint)

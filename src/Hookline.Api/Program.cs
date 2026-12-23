@@ -3,6 +3,8 @@ using Hookline.Api.Http;
 using Hookline.Api.Operations;
 using Hookline.Api.Routes;
 using Hookline.Infrastructure;
+using Hookline.Infrastructure.Demo;
+using Microsoft.Extensions.Options;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 using Scalar.AspNetCore;
@@ -16,6 +18,7 @@ var builder = WebApplication.CreateBuilder(args);
 var settings = builder.Configuration.GetSection(HooklineOptions.SectionName).Get<HooklineOptions>() ?? new HooklineOptions();
 
 builder.Services.AddHookline(builder.Configuration);
+builder.Services.AddHooklineDemo(builder.Configuration);
 builder.Services.AddHooklineTelemetry(
     builder.Configuration,
     "hookline-api",
@@ -28,16 +31,19 @@ if (settings.RunDispatcherInApi)
 
 builder.Services.AddApiKeyAuthentication();
 builder.Services.AddApiRateLimiting(builder.Configuration);
-builder.Services.AddApiConventions();
+builder.Services.AddApiConventions(builder.Configuration);
 builder.Services.AddApiDocumentation();
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", tags: [DatabaseHealthCheck.ReadyTag]);
 builder.WebHost.ConfigureKestrel(kestrel =>
 {
     kestrel.AddServerHeader = false;
-    kestrel.Limits.MaxRequestBodySize = MessageRoutes.MaxRequestBytes;
+    kestrel.Limits.MaxRequestBodySize = kestrel.ApplicationServices.GetRequiredService<IOptions<DemoOptions>>().Value.Enabled
+        ? DemoRoutes.MaxRequestBytes
+        : MessageRoutes.MaxRequestBytes;
 });
 
 var app = builder.Build();
+var demo = app.Services.GetRequiredService<IOptions<DemoOptions>>().Value;
 
 if (args is ["migrate"])
 {
@@ -72,7 +78,13 @@ v1.MapTenantRoutes();
 v1.MapEndpointRoutes();
 v1.MapMessageRoutes();
 v1.MapDeliveryRoutes();
+v1.MapDemoRoutes(demo);
 v1.MapFallback(() => Envelope.Fail(StatusCodes.Status404NotFound, "There is no such route.")).ExcludeFromDescription();
+
+if (demo.Enabled)
+{
+    app.MapDemoReceivers();
+}
 
 app.MapStaticAssets();
 app.MapFallbackToFile("index.html");

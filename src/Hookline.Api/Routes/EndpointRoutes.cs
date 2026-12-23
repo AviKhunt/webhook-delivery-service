@@ -2,8 +2,8 @@ using System.Security.Claims;
 using Hookline.Api.Authentication;
 using Hookline.Api.Http;
 using Hookline.Contracts;
-using Hookline.Core.Validation;
 using Hookline.Infrastructure;
+using Hookline.Infrastructure.Demo;
 using Hookline.Infrastructure.Services;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Options;
@@ -31,10 +31,11 @@ internal static class EndpointRoutes
         ClaimsPrincipal user,
         EndpointService endpoints,
         IOptions<HooklineOptions> options,
+        IOptions<DemoOptions> demo,
         CancellationToken cancellationToken)
     {
         var validation = new RequestValidator()
-            .Url(request.Url, options.Value.AllowPrivateDestinations)
+            .Url(request.Url, options.Value.AllowPrivateDestinations, demo.Value)
             .Description(request.Description)
             .EventTypes(request.EventTypes);
         if (validation.Failed)
@@ -45,7 +46,7 @@ internal static class EndpointRoutes
         var created = await endpoints.CreateAsync(
             user.TenantId(), request.Url!, request.Description, request.EventTypes ?? [], cancellationToken);
         return created is null
-            ? Envelope.Fail(StatusCodes.Status409Conflict, $"A tenant can have at most {InputRules.MaxEndpointsPerTenant} endpoints.")
+            ? Envelope.Fail(StatusCodes.Status409Conflict, $"A tenant can have at most {options.Value.MaxEndpointsPerTenant} endpoints.")
             : Envelope.Created($"/v1/endpoints/{created.Endpoint.Id}", created);
     }
 
@@ -65,12 +66,13 @@ internal static class EndpointRoutes
         ClaimsPrincipal user,
         EndpointService endpoints,
         IOptions<HooklineOptions> options,
+        IOptions<DemoOptions> demo,
         CancellationToken cancellationToken)
     {
         var validation = new RequestValidator().Description(request.Description).EventTypes(request.EventTypes);
         if (request.Url is not null)
         {
-            validation.Url(request.Url, options.Value.AllowPrivateDestinations);
+            validation.Url(request.Url, options.Value.AllowPrivateDestinations, demo.Value);
         }
 
         if (validation.Failed)
