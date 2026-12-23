@@ -8,6 +8,10 @@ An app sends an event to the API once. Hookline signs it and sends it to every e
 If an endpoint is down, Hookline tries again later, for up to three days. If that does not work, the delivery is marked as
 "Gave up" in the dashboard. You can open it there, see every attempt and send it again.
 
+**Live demo: <https://hookline-demo.up.railway.app>**
+
+There is no sign-up. You get a small shop of your own with live events, and it is deleted after an hour.
+
 ![Hookline dashboard with one failed delivery open](docs/dashboard.png)
 
 ## Running it
